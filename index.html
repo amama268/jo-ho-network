@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>○×クイズ</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; text-align: center; }
+    .question { font-size: 1.2rem; margin: 1rem 0; }
+    button { font-size: 1.2rem; margin: 0.5rem; padding: 0.5rem 1rem; }
+    .feedback { margin-top: 1rem; font-weight: bold; }
+    .correct { color: #0a7a3b; }
+    .wrong { color: #b00020; }
+  </style>
+</head>
+<body>
+  <h1>○×クイズ</h1>
+  <div class="question" id="question"></div>
+  <div>
+    <button id="trueBtn">○</button>
+    <button id="falseBtn">×</button>
+  </div>
+  <div class="feedback" id="feedback"></div>
+  <button id="nextBtn">次の問題</button>
+
+  <script>
+    let questions = [];
+    let current = null;
+
+    async function loadQuestions() {
+      const res = await fetch('questions.json');
+      questions = await res.json();
+      nextQuestion();
+    }
+
+    function nextQuestion() {
+      const idx = Math.floor(Math.random() * questions.length);
+      current = questions[idx];
+      document.getElementById('question').textContent = current.text;
+      document.getElementById('feedback').textContent = '';
+    }
+
+    function checkAnswer(userAnswer) {
+      const fb = document.getElementById('feedback');
+      if (userAnswer === current.answer) {
+        fb.textContent = "正解！ " + (current.explain || "");
+        fb.className = "feedback correct";
+      } else {
+        fb.textContent = "不正解… " + (current.explain || "");
+        fb.className = "feedback wrong";
+      }
+    }
+
+    document.getElementById('trueBtn').addEventListener('click', () => checkAnswer(true));
+    document.getElementById('falseBtn').addEventListener('click', () => checkAnswer(false));
+    document.getElementById('nextBtn').addEventListener('click', nextQuestion);
+
+    loadQuestions();
+  </script>
+</body>
+</html>
