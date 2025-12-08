@@ -2,16 +2,15 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <title>○×クイズ（復習機能付き）</title>
+  <title>○×クイズ（全問一周モード）</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; text-align: center; }
-    .question { font-size: 1.2rem; margin: 1rem 0; min-height: 3em; } /* 高さを確保してガタつき防止 */
+    .question { font-size: 1.2rem; margin: 1rem 0; min-height: 3em; }
     button { font-size: 1.2rem; margin: 0.5rem; padding: 0.5rem 1rem; cursor: pointer; }
     .feedback { margin-top: 1rem; font-weight: bold; min-height: 1.5em; }
     .correct { color: #0a7a3b; }
     .wrong { color: #b00020; }
     
-    /* 追加したスタイリング */
     .review-section {
       margin-top: 2rem;
       padding: 1rem;
@@ -31,9 +30,13 @@
       height: 1.2rem;
     }
     .status-bar {
+      display: flex;
+      justify-content: space-between;
       font-size: 0.9rem;
       color: #666;
       margin-bottom: 1rem;
+      border-bottom: 2px solid #eee;
+      padding-bottom: 0.5rem;
     }
   </style>
 </head>
@@ -41,7 +44,8 @@
   <h1>○×クイズ</h1>
   
   <div class="status-bar">
-    現在の復習リスト登録数: <span id="reviewCount">0</span> 問
+    <span id="progressText">残り: - 問</span>
+    <span>復習リスト: <span id="reviewCount">0</span> 問</span>
   </div>
 
   <div class="question" id="question">Loading...</div>
@@ -66,14 +70,19 @@
   <script>
     let questions = [];
     let current = null;
-    
-    // ローカルストレージから「復習リスト」を読み込む（キーは問題文のテキストにします）
     let reviewList = JSON.parse(localStorage.getItem('quiz_review_list')) || [];
+    
+    // 【変更点】出題順序を管理する配列
+    let questionDeck = []; 
 
     async function loadQuestions() {
       try {
         const res = await fetch('questions.json');
         questions = await res.json();
+        
+        // 最初のデッキを作成
+        resetDeck();
+        
         updateReviewCount();
         nextQuestion();
       } catch (e) {
@@ -82,9 +91,28 @@
       }
     }
 
+    // 【新機能】デッキ（出題順）をリセットしてシャッフルする関数
+    function resetDeck() {
+      // 0から問題数-1までの番号リストを作る [0, 1, 2, ... N]
+      questionDeck = [...Array(questions.length).keys()];
+      
+      // フィッシャー–イェーツのシャッフル（順番をごちゃ混ぜにする）
+      for (let i = questionDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [questionDeck[i], questionDeck[j]] = [questionDeck[j], questionDeck[i]];
+      }
+      console.log("Deck shuffled!");
+    }
+
     function nextQuestion() {
-      // ランダムに問題を選ぶ
-      const idx = Math.floor(Math.random() * questions.length);
+      // デッキが空になったら一周終了
+      if (questionDeck.length === 0) {
+        alert("全ての問題を解き終わりました！\n最初からスタートします。");
+        resetDeck();
+      }
+
+      // デッキから1つ番号を取り出す
+      const idx = questionDeck.pop();
       current = questions[idx];
 
       // UI更新
@@ -92,12 +120,15 @@
       document.getElementById('feedback').textContent = '';
       document.getElementById('feedback').className = 'feedback';
       
-      // ボタンを有効化（連打防止などで無効化していた場合）
+      // 進捗表示の更新
+      document.getElementById('progressText').textContent = 
+        `残り: ${questionDeck.length + 1} / ${questions.length} 問`;
+      
+      // ボタン有効化
       document.getElementById('trueBtn').disabled = false;
       document.getElementById('falseBtn').disabled = false;
 
-      // チェックボックスの状態を反映
-      // 現在の問題文がリストに含まれているか確認
+      // チェックボックス状態反映
       const checkBox = document.getElementById('reviewCheck');
       checkBox.checked = reviewList.includes(current.text);
     }
@@ -112,31 +143,18 @@
       } else {
         fb.textContent = "不正解… " + (current.explain || "");
         fb.className = "feedback wrong";
-        
-        // 【機能追加】間違えた場合、自動でチェックボックスをONにする場合はコメントアウトを外してください
-        // toggleReview(true); 
       }
     }
 
-    // チェックボックスの切替処理
-    function toggleReview(forceState = null) {
+    function toggleReview() {
       const checkBox = document.getElementById('reviewCheck');
-      
-      // 引数で強制指定がなければ、現在のチェックボックスの状態を使う
-      const isChecked = (forceState !== null) ? forceState : checkBox.checked;
-      checkBox.checked = isChecked; // UI同期
-
-      if (isChecked) {
-        // リストになければ追加
+      if (checkBox.checked) {
         if (!reviewList.includes(current.text)) {
           reviewList.push(current.text);
         }
       } else {
-        // リストにあれば削除
         reviewList = reviewList.filter(text => text !== current.text);
       }
-
-      // 保存して件数表示を更新
       localStorage.setItem('quiz_review_list', JSON.stringify(reviewList));
       updateReviewCount();
     }
@@ -145,13 +163,10 @@
       document.getElementById('reviewCount').textContent = reviewList.length;
     }
 
-    // イベントリスナー設定
     document.getElementById('trueBtn').addEventListener('click', () => checkAnswer(true));
     document.getElementById('falseBtn').addEventListener('click', () => checkAnswer(false));
     document.getElementById('nextBtn').addEventListener('click', nextQuestion);
-    
-    // チェックボックスをクリックした時の処理
-    document.getElementById('reviewCheck').addEventListener('change', () => toggleReview());
+    document.getElementById('reviewCheck').addEventListener('change', toggleReview);
 
     loadQuestions();
   </script>
