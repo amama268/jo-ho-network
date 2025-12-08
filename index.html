@@ -2,57 +2,156 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <title>○×クイズ</title>
+  <title>○×クイズ（復習機能付き）</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 2rem auto; text-align: center; }
-    .question { font-size: 1.2rem; margin: 1rem 0; }
-    button { font-size: 1.2rem; margin: 0.5rem; padding: 0.5rem 1rem; }
-    .feedback { margin-top: 1rem; font-weight: bold; }
+    .question { font-size: 1.2rem; margin: 1rem 0; min-height: 3em; } /* 高さを確保してガタつき防止 */
+    button { font-size: 1.2rem; margin: 0.5rem; padding: 0.5rem 1rem; cursor: pointer; }
+    .feedback { margin-top: 1rem; font-weight: bold; min-height: 1.5em; }
     .correct { color: #0a7a3b; }
     .wrong { color: #b00020; }
+    
+    /* 追加したスタイリング */
+    .review-section {
+      margin-top: 2rem;
+      padding: 1rem;
+      border-top: 1px solid #ccc;
+      background-color: #f9f9f9;
+    }
+    .checkbox-label {
+      font-size: 1rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      user-select: none;
+    }
+    input[type="checkbox"] {
+      width: 1.2rem;
+      height: 1.2rem;
+    }
+    .status-bar {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 1rem;
+    }
   </style>
 </head>
 <body>
   <h1>○×クイズ</h1>
-  <div class="question" id="question"></div>
+  
+  <div class="status-bar">
+    現在の復習リスト登録数: <span id="reviewCount">0</span> 問
+  </div>
+
+  <div class="question" id="question">Loading...</div>
+
   <div>
     <button id="trueBtn">○</button>
     <button id="falseBtn">×</button>
   </div>
+
   <div class="feedback" id="feedback"></div>
+
+  <!-- チェックボックスエリア -->
+  <div class="review-section">
+    <label class="checkbox-label">
+      <input type="checkbox" id="reviewCheck">
+      この問題を「復習リスト」に入れる
+    </label>
+  </div>
+
   <button id="nextBtn">次の問題</button>
 
   <script>
     let questions = [];
     let current = null;
+    
+    // ローカルストレージから「復習リスト」を読み込む（キーは問題文のテキストにします）
+    let reviewList = JSON.parse(localStorage.getItem('quiz_review_list')) || [];
 
     async function loadQuestions() {
-      const res = await fetch('questions.json');
-      questions = await res.json();
-      nextQuestion();
+      try {
+        const res = await fetch('questions.json');
+        questions = await res.json();
+        updateReviewCount();
+        nextQuestion();
+      } catch (e) {
+        document.getElementById('question').textContent = "データの読み込みに失敗しました。";
+        console.error(e);
+      }
     }
 
     function nextQuestion() {
+      // ランダムに問題を選ぶ
       const idx = Math.floor(Math.random() * questions.length);
       current = questions[idx];
+
+      // UI更新
       document.getElementById('question').textContent = current.text;
       document.getElementById('feedback').textContent = '';
+      document.getElementById('feedback').className = 'feedback';
+      
+      // ボタンを有効化（連打防止などで無効化していた場合）
+      document.getElementById('trueBtn').disabled = false;
+      document.getElementById('falseBtn').disabled = false;
+
+      // チェックボックスの状態を反映
+      // 現在の問題文がリストに含まれているか確認
+      const checkBox = document.getElementById('reviewCheck');
+      checkBox.checked = reviewList.includes(current.text);
     }
 
     function checkAnswer(userAnswer) {
       const fb = document.getElementById('feedback');
-      if (userAnswer === current.answer) {
+      const isCorrect = (userAnswer === current.answer);
+
+      if (isCorrect) {
         fb.textContent = "正解！ " + (current.explain || "");
         fb.className = "feedback correct";
       } else {
         fb.textContent = "不正解… " + (current.explain || "");
         fb.className = "feedback wrong";
+        
+        // 【機能追加】間違えた場合、自動でチェックボックスをONにする場合はコメントアウトを外してください
+        // toggleReview(true); 
       }
     }
 
+    // チェックボックスの切替処理
+    function toggleReview(forceState = null) {
+      const checkBox = document.getElementById('reviewCheck');
+      
+      // 引数で強制指定がなければ、現在のチェックボックスの状態を使う
+      const isChecked = (forceState !== null) ? forceState : checkBox.checked;
+      checkBox.checked = isChecked; // UI同期
+
+      if (isChecked) {
+        // リストになければ追加
+        if (!reviewList.includes(current.text)) {
+          reviewList.push(current.text);
+        }
+      } else {
+        // リストにあれば削除
+        reviewList = reviewList.filter(text => text !== current.text);
+      }
+
+      // 保存して件数表示を更新
+      localStorage.setItem('quiz_review_list', JSON.stringify(reviewList));
+      updateReviewCount();
+    }
+
+    function updateReviewCount() {
+      document.getElementById('reviewCount').textContent = reviewList.length;
+    }
+
+    // イベントリスナー設定
     document.getElementById('trueBtn').addEventListener('click', () => checkAnswer(true));
     document.getElementById('falseBtn').addEventListener('click', () => checkAnswer(false));
     document.getElementById('nextBtn').addEventListener('click', nextQuestion);
+    
+    // チェックボックスをクリックした時の処理
+    document.getElementById('reviewCheck').addEventListener('change', () => toggleReview());
 
     loadQuestions();
   </script>
